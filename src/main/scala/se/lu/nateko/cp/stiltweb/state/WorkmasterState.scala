@@ -15,6 +15,7 @@ class WorkmasterState(initStatus: WorkMasterStatus) {
 	private val requests: Map[RequestId, Request] = Map.empty
 	private var totalRequestedWork: Long = 0
 	private var totalLostWork: Long = 0
+	private var lastSeenAsBad: Boolean = false
 
 	updateAndGetLostWork(initStatus)
 
@@ -58,6 +59,19 @@ class WorkmasterState(initStatus: WorkMasterStatus) {
 	def unfinishedWork: Seq[StiltSlot] = (reportedActiveWork ++ requests.values.flatMap(_.work)).distinct
 
 	def isBadWorker: Boolean = totalRequestedWork > 100 && (totalLostWork > 0.7 * totalRequestedWork)
+
+	def requestedWorkCount: Long = totalRequestedWork
+	def lostWorkCount: Long = totalLostWork
+
+	/**
+	 * @return true if isBadWorker has changed since the previous call
+	 */
+	def badnessChanged(): Boolean = {
+		val isBad = isBadWorker
+		val changed = isBad != lastSeenAsBad
+		lastSeenAsBad = isBad
+		changed
+	}
 }
 
 object WorkmasterState{
