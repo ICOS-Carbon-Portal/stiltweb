@@ -4,8 +4,10 @@ import se.lu.nateko.cp.stiltcluster.WorkMasterStatus
 
 import scala.collection.mutable.Map
 import se.lu.nateko.cp.stiltcluster.StiltSlot
+import java.time.Clock
+import java.time.Instant
 
-class WorkmasterState(initStatus: WorkMasterStatus) {
+class WorkmasterState(initStatus: WorkMasterStatus, clock: Clock = Clock.systemUTC()) {
 
 	import WorkmasterState._
 
@@ -15,6 +17,7 @@ class WorkmasterState(initStatus: WorkMasterStatus) {
 	private val requests: Map[RequestId, Request] = Map.empty
 	private var totalRequestedWork: Long = 0
 	private var totalLostWork: Long = 0
+	private var badSince: Option[Instant] = None
 	private var lastSeenAsBad: Boolean = false
 
 	updateAndGetLostWork(initStatus)
@@ -23,13 +26,16 @@ class WorkmasterState(initStatus: WorkMasterStatus) {
 	def totalCores = reportedTotalCores
 
 	def requestWork(work: Seq[StiltSlot]): RequestId = {
+		forgetExpiredBadness()
 		val id = getRequestId
 		requests.update(id, new Request(work))
 		totalRequestedWork += work.size
+		flagIfTooMuchWorkLost()
 		id
 	}
 
 	def updateAndGetLostWork(wms: WorkMasterStatus): Seq[StiltSlot] = {
+		forgetExpiredBadness()
 		reportedFreeCores = wms.freeCores
 		reportedTotalCores = wms.nCpusTotal
 		val previouslyReportedWork = reportedActiveWork
@@ -49,6 +55,7 @@ class WorkmasterState(initStatus: WorkMasterStatus) {
 
 		val lost = (purgedWork ++ previouslyReportedWork).distinct.diff(wms.work)
 		totalLostWork += lost.size
+		flagIfTooMuchWorkLost()
 		lost
 	}
 
@@ -58,7 +65,23 @@ class WorkmasterState(initStatus: WorkMasterStatus) {
 
 	def unfinishedWork: Seq[StiltSlot] = (reportedActiveWork ++ requests.values.flatMap(_.work)).distinct
 
-	def isBadWorker: Boolean = totalRequestedWork > 100 && (totalLostWork > 0.7 * totalRequestedWork)
+	/**
+	 * A worker that has lost too much of the work sent to it is "bad" and gets no work for BadWorkerPause.
+	 * After that, it starts with clean counters, and is flagged again if it keeps losing work.
+	 */
+	def isBadWorker: Boolean = badSince.exists(isWithinPause)
+
+	private def isWithinPause(since: Instant): Boolean = clock.instant().isBefore(since.plus(BadWorkerPause))
+
+	private def flagIfTooMuchWorkLost(): Unit =
+		if badSince.isEmpty && totalRequestedWork > 100 && totalLostWork > 0.7 * totalRequestedWork then
+			badSince = Some(clock.instant())
+
+	private def forgetExpiredBadness(): Unit =
+		if badSince.exists(!isWithinPause(_)) then
+			badSince = None
+			totalRequestedWork = 0
+			totalLostWork = 0
 
 	def requestedWorkCount: Long = totalRequestedWork
 	def lostWorkCount: Long = totalLostWork
@@ -76,6 +99,7 @@ class WorkmasterState(initStatus: WorkMasterStatus) {
 
 object WorkmasterState{
 	val RequestAgeLimit = 5
+	val BadWorkerPause = java.time.Duration.ofMinutes(10)
 	type RequestId = Long
 
 	private[this] var reqId: RequestId = 0

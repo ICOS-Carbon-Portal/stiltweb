@@ -3,6 +3,8 @@ package se.lu.nateko.cp.stiltweb.state
 import org.scalatest.funsuite.AnyFunSuite
 import se.lu.nateko.cp.stiltcluster.{StiltPosition, StiltSlot, StiltTime, WorkMasterStatus}
 
+import java.time.{Clock, Duration, Instant, ZoneId, ZoneOffset}
+
 class WorkmasterStateTest extends AnyFunSuite {
 
 	private val pos = StiltPosition(50.91, 6.41, 120)
@@ -10,6 +12,26 @@ class WorkmasterStateTest extends AnyFunSuite {
 
 	private val nCores = 12
 	private val fullLoad = (0 until nCores).map(slot)
+
+	private class TestClock extends Clock:
+		var now = Instant.parse("2026-12-07T07:51:09Z")
+		def instant(): Instant = now
+		def getZone(): ZoneId = ZoneOffset.UTC
+		override def withZone(zone: ZoneId): Clock = this
+		def advance(d: Duration): Unit = now = now.plus(d)
+
+	/** Makes a full worker refuse n one-slot requests, which the receptionist counts as lost */
+	private def refuseSlots(ws: WorkmasterState, n: Int): Unit =
+		for i <- 1 to n do
+			val id = ws.requestWork(Seq(slot(nCores + i)))
+			ws.updateAndGetLostWork(WorkMasterStatus(nCores, fullLoad, Some(id)))
+
+	private def flaggedWorker(clock: TestClock): WorkmasterState =
+		val ws = new WorkmasterState(WorkMasterStatus(nCores, fullLoad), clock)
+		refuseSlots(ws, 101)
+		assert(ws.isBadWorker)
+		assert(ws.badnessChanged())
+		ws
 
 	test("a healthy worker reports no badness change"){
 		val ws = new WorkmasterState(WorkMasterStatus(nCores, Nil))
@@ -36,5 +58,39 @@ class WorkmasterStateTest extends AnyFunSuite {
 		ws.updateAndGetLostWork(WorkMasterStatus(nCores, fullLoad, Some(id)))
 		assert(ws.lostWorkCount === 101)
 		assert(!ws.badnessChanged(), "the same change must not be reported twice")
+	}
+
+	test("a bad worker stays bad until the pause is over"){
+		val clock = new TestClock
+		val ws = flaggedWorker(clock)
+		clock.advance(WorkmasterState.BadWorkerPause.minusSeconds(1))
+		assert(ws.isBadWorker)
+		assert(!ws.badnessChanged())
+	}
+
+	test("a bad worker recovers after the pause, with reset counters"){
+		val clock = new TestClock
+		val ws = flaggedWorker(clock)
+		clock.advance(WorkmasterState.BadWorkerPause)
+		assert(!ws.isBadWorker)
+		assert(ws.badnessChanged())
+
+		ws.requestWork(Seq(slot(500)))
+		assert(ws.requestedWorkCount === 1)
+		assert(ws.lostWorkCount === 0)
+		assert(!ws.isBadWorker)
+	}
+
+	test("a recovered worker that keeps losing work is flagged again"){
+		val clock = new TestClock
+		val ws = flaggedWorker(clock)
+		clock.advance(WorkmasterState.BadWorkerPause)
+		assert(ws.badnessChanged())
+
+		refuseSlots(ws, 100)
+		assert(!ws.isBadWorker, "a fresh window needs over 100 requested slots")
+		refuseSlots(ws, 1)
+		assert(ws.isBadWorker)
+		assert(ws.badnessChanged())
 	}
 }
