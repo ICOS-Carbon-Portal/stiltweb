@@ -26,13 +26,15 @@ class WorkmasterStateTest extends AnyFunSuite {
 			ws.updateAndGetLostWork(WorkMasterStatus(nCores, fullLoad, Some(id)))
 			assert(!ws.badnessChanged(), s"no change expected after $i refused slots")
 
+		// the 101st request itself crosses the threshold (100 of 101 lost), before the worker replies
 		val id = ws.requestWork(Seq(slot(nCores + 101)))
-		ws.updateAndGetLostWork(WorkMasterStatus(nCores, fullLoad, Some(id)))
-
 		assert(ws.isBadWorker)
 		assert(ws.requestedWorkCount === 101)
-		assert(ws.lostWorkCount === 101)
+		assert(ws.lostWorkCount === 100)
 		assert(ws.badnessChanged())
+
+		ws.updateAndGetLostWork(WorkMasterStatus(nCores, fullLoad, Some(id)))
+		assert(ws.lostWorkCount === 101)
 		assert(!ws.badnessChanged(), "the same change must not be reported twice")
 	}
 }

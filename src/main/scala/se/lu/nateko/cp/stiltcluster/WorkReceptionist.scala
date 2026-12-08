@@ -104,7 +104,7 @@ class WorkReceptionist(archiver: Archiver, matomoClient: MatomoClient) extends S
 		logBadnessChanges()
 
 	def logBadnessChanges(): Unit = for (w, wstate) <- state.workersWithChangedBadness() do
-		val counts = s"lost ${wstate.lostWorkCount} of ${wstate.requestedWorkCount} requested slots"
+		val counts = s"lost slots: ${wstate.lostWorkCount}, requested slots: ${wstate.requestedWorkCount}"
 		if wstate.isBadWorker then
 			log.warning(s"Marked worker ${w.path.address} as bad, will not send it work any more ($counts)")
 		else
