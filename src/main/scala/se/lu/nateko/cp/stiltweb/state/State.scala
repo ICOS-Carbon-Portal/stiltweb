@@ -67,6 +67,13 @@ class State(archiver: Archiver):
 				wm -> CalculateSlots(requestId, work)
 		}
 
+	/**
+	 * @return workers whose "bad" status has changed since the previous call
+	 */
+	def workersWithChangedBadness(): Seq[(Worker, WorkmasterState)] = workers
+		.collect{case (wm, wstate) if wstate.badnessChanged() => wm -> wstate}
+		.toSeq
+
 	private def grabWork(maxNumSlots: Int): Seq[StiltSlot] = {
 		val buff = Set.empty[StiltSlot]
 

@@ -97,9 +97,18 @@ class WorkReceptionist(archiver: Archiver, matomoClient: MatomoClient) extends S
 		val thereIsWorkToBeDone = state.startJob(job)
 		if(!thereIsWorkToBeDone) finishJob(job)
 
-	def distributeWork(): Unit = for (w, command) <- state.distributeWork() do
-		w ! command
-		log.debug(s"Sent ${command.slots.size} slots to ${w}")
+	def distributeWork(): Unit =
+		for (w, command) <- state.distributeWork() do
+			w ! command
+			log.debug(s"Sent ${command.slots.size} slots to ${w}")
+		logBadnessChanges()
+
+	def logBadnessChanges(): Unit = for (w, wstate) <- state.workersWithChangedBadness() do
+		val counts = s"lost slots: ${wstate.lostWorkCount}, requested slots: ${wstate.requestedWorkCount}"
+		if wstate.isBadWorker then
+			log.warning(s"Marked worker ${w.path.address} as bad, will not send it work any more ($counts)")
+		else
+			log.warning(s"Worker ${w.path.address} is no longer marked as bad ($counts)")
 
 	def jobDir(job: Job) = new JobDir(job, archiver.getJobDir(job))
 
