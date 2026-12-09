@@ -18,6 +18,7 @@ import scala.collection.mutable.Set
 import scala.concurrent.Future
 import scala.concurrent.duration.DurationInt
 import scala.io.Source
+import scala.util.control.NonFatal
 
 
 class WorkMaster(nCores: Int, receptionistAddr: String) extends Actor with ActorLogging {
@@ -69,7 +70,8 @@ class WorkMaster(nCores: Int, receptionistAddr: String) extends Actor with Actor
 			val lonelyTime = JDuration.between(lastSeenReceptionist, Instant.now())
 			if lonelyTime.compareTo(MaxLonelyTime) > 0 then
 				log.info("Lost connection with the Work Receptionist, will restart")
-				sys.exit(0)
+				// exit from another thread: the JVM shutdown hook needs this actor to process Stop
+				Future(sys.exit(0))(scala.concurrent.ExecutionContext.global)
 			else receptionist ! myStatus()
 
 		case SlotDone(slot, outcome) =>
@@ -115,7 +117,8 @@ class WorkMaster(nCores: Int, receptionistAddr: String) extends Actor with Actor
 
 	private def calculateSlot(slot: StiltSlot): Unit = {
 		import context.dispatcher
-		runSlot(slot)
+		val outcome = try runSlot(slot) catch case NonFatal(err) => Future.failed(err)
+		outcome
 			.recover{case err: Throwable => StiltFailure(slot, Seq(err.getMessage), None)}
 			.map(SlotDone(slot, _))
 			.pipeTo(self)

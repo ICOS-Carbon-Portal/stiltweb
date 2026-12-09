@@ -8,7 +8,6 @@ import com.typesafe.config.ConfigFactory
 import org.scalatest.BeforeAndAfterAll
 import org.scalatest.funsuite.AnyFunSuiteLike
 
-import java.nio.file.Paths
 import scala.concurrent.Future
 import scala.concurrent.Promise
 import scala.concurrent.duration.DurationInt
@@ -19,30 +18,33 @@ class WorkMasterTest extends TestKit(ActorSystem("WorkMasterTest", ConfigFactory
 	override def afterAll(): Unit = TestKit.shutdownActorSystem(system)
 
 	private val nCores = 12
+	private val rounds = 100
 	private val pos = StiltPosition(50.91, 6.41, 120)
 	private def slot(i: Int) = StiltSlot(StiltTime(2000 + i / 2920, 1 + (i / 248) % 12, 1 + (i / 8) % 31, (i % 8) * 3), pos)
 
-	/** A WorkMaster whose slots all finish at once, when `finishAll` is called */
-	private class InstantWorkMaster(receptionistAddr: String) extends WorkMaster(nCores, receptionistAddr):
-		@volatile private var gate = Promise[Unit]()
-		def finishAll(): Unit = synchronized:
-			val g = gate
-			gate = Promise[Unit]()
-			g.success(())
+	/** Lets all running slots finish at the same instant */
+	private class Gate:
+		@volatile private var promise = Promise[Unit]()
+		def future: Future[Unit] = promise.future
+		def openAll(): Unit = synchronized:
+			val p = promise
+			promise = Promise[Unit]()
+			p.success(())
+
+	private class GatedWorkMaster(receptionistAddr: String, gate: Gate) extends WorkMaster(nCores, receptionistAddr):
 		override protected def runSlot(slot: StiltSlot): Future[StiltOutcome] =
 			import scala.concurrent.ExecutionContext.Implicits.global
 			gate.future.map(_ => StiltFailure(slot, Seq("test outcome"), None))
 
 	test("a full worker whose slots finish at the same time accepts a full load again")(runRounds(checkLastStatus = false))
-	test("the last status after slots finish at the same time lists no work")(runRounds(checkLastStatus = true))
+	test("the status after slots finish at the same time lists no work")(runRounds(checkLastStatus = true))
 
 	private def runRounds(checkLastStatus: Boolean): Unit = {
 		val receptionist = TestProbe()
-		var wmActor: InstantWorkMaster = null
-		val wm = system.actorOf(Props{wmActor = new InstantWorkMaster(receptionist.ref.path.toString); wmActor})
+		val gate = new Gate
+		val wm = system.actorOf(Props(new GatedWorkMaster(receptionist.ref.path.toString, gate)))
 		receptionist.expectMsgType[WorkMasterStatus](10.seconds)
 
-		val rounds = 100
 		for round <- 0 until rounds do
 			val load = (0 until nCores).map(i => slot(round * nCores + i))
 			receptionist.send(wm, CalculateSlots(round.toLong, load))
@@ -52,14 +54,23 @@ class WorkMasterTest extends TestKit(ActorSystem("WorkMasterTest", ConfigFactory
 			}
 			assert(accepted.work.toSet == load.toSet, s"round $round: worker refused part of a full load (accepted ${accepted.work.size} of $nCores)")
 
-			wmActor.finishAll()
+			gate.openAll()
+
+			// each finished slot is reported as an outcome followed by a status; wait for the status after the last outcome
 			var done = 0
-			var lastWork = Seq.empty[StiltSlot]
-			receptionist.receiveWhile(5.seconds, 300.millis){
-				case _: StiltFailure => done += 1
-				case WorkMasterStatus(_, work, None) => lastWork = work
+			var finalStatus: Option[WorkMasterStatus] = None
+			receptionist.fishForMessage(5.seconds, s"round $round: waiting for $nCores outcomes and a status"){
+				case _: StiltFailure =>
+					done += 1
+					false
+				case s @ WorkMasterStatus(_, _, None) if done == nCores =>
+					finalStatus = Some(s)
+					true
+				case _ => false
 			}
-			assert(done == nCores, s"round $round: only $done of $nCores slots reported done")
 			if checkLastStatus then
-				assert(lastWork.isEmpty, s"round $round: all slots done, but the last status still lists ${lastWork.size} of them")
+				val left = finalStatus.map(_.work.size).getOrElse(-1)
+				assert(left == 0, s"round $round: all slots done, but the status after the last one lists $left of them")
+		end for
+		system.stop(wm)
 	}
