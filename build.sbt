@@ -30,6 +30,7 @@ lazy val stiltcluster = (project in file("stiltcluster"))
 			"com.typesafe.akka" %% "akka-remote"         % akkaVersion cross CrossVersion.for3Use2_13,
 			"com.typesafe.akka" %% "akka-slf4j"          % akkaVersion cross CrossVersion.for3Use2_13,
 			"ch.qos.logback"     % "logback-classic"     % "1.1.3",
+			"com.typesafe.akka" %% "akka-testkit"        % akkaVersion % "test" cross CrossVersion.for3Use2_13,
 			scalaTest
 		),
 

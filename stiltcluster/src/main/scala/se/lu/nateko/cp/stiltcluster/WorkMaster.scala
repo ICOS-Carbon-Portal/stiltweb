@@ -6,6 +6,7 @@ import akka.actor.ActorRef
 import akka.actor.Cancellable
 import akka.actor.Props
 import akka.actor.Terminated
+import akka.pattern.pipe
 import akka.util.Timeout
 
 import java.nio.file.Files
@@ -17,7 +18,7 @@ import scala.collection.mutable.Set
 import scala.concurrent.Future
 import scala.concurrent.duration.DurationInt
 import scala.io.Source
-import scala.util.Success
+import scala.util.control.NonFatal
 
 
 class WorkMaster(nCores: Int, receptionistAddr: String) extends Actor with ActorLogging {
@@ -30,17 +31,13 @@ class WorkMaster(nCores: Int, receptionistAddr: String) extends Actor with Actor
 
 	log.info("WorkMaster starting up")
 
+	// All state (work, receptionist, lastSeenReceptionist) is only touched inside receive.
+	// Futures and timers report back to self with messages instead of mutating state.
+
 	override def preStart(): Unit =
 		import context.dispatcher
 		findReceptionist()
-		connAliveKeeper = context.system.scheduler.scheduleAtFixedRate(58.seconds, 58.seconds){
-			() => if lastSeenReceptionist != Instant.MIN then
-				val lonelyTime = JDuration.between(lastSeenReceptionist, Instant.now())
-				if lonelyTime.compareTo(MaxLonelyTime) > 0 then
-					log.info("Lost connection with the Work Receptionist, will restart")
-					sys.exit(0)
-				else receptionist ! myStatus()
-		}
+		connAliveKeeper = context.system.scheduler.scheduleAtFixedRate(58.seconds, 58.seconds, self, KeepAlive)
 
 	override def postStop(): Unit = connAliveKeeper.cancel()
 
@@ -48,20 +45,40 @@ class WorkMaster(nCores: Int, receptionistAddr: String) extends Actor with Actor
 		given Timeout(3.seconds)
 		import context.dispatcher
 
-		def findIt(): Unit = context.actorSelection(receptionistAddr).resolveOne().onComplete{
-			case Success(ref) =>
-				context.watch(ref)
-				log.info(s"Found a receptionist at ${ref.path}")
-				receptionist = ref
-				lastSeenReceptionist = Instant.now()
-				ref ! myStatus()
-			case _ =>
-				context.system.scheduler.scheduleOnce(1.second)(findIt())
-		}
-		findIt()
+		context.actorSelection(receptionistAddr).resolveOne()
+			.map(ReceptionistFound(_))
+			.recover{case _ => ReceptionistNotFound}
+			.pipeTo(self)
 	}
 
 	def receive: Receive = {
+		case ReceptionistFound(ref) =>
+			context.watch(ref)
+			log.info(s"Found a receptionist at ${ref.path}")
+			receptionist = ref
+			lastSeenReceptionist = Instant.now()
+			ref ! myStatus()
+
+		case ReceptionistNotFound =>
+			import context.dispatcher
+			context.system.scheduler.scheduleOnce(1.second, self, FindReceptionist)
+
+		case FindReceptionist =>
+			findReceptionist()
+
+		case KeepAlive => if lastSeenReceptionist != Instant.MIN then
+			val lonelyTime = JDuration.between(lastSeenReceptionist, Instant.now())
+			if lonelyTime.compareTo(MaxLonelyTime) > 0 then
+				log.info("Lost connection with the Work Receptionist, will restart")
+				// exit from another thread: the JVM shutdown hook needs this actor to process Stop
+				Future(sys.exit(0))(scala.concurrent.ExecutionContext.global)
+			else receptionist ! myStatus()
+
+		case SlotDone(slot, outcome) =>
+			receptionist ! outcome
+			work -= slot
+			receptionist ! myStatus()
+
 		case Terminated(ref) => if(ref == receptionist){
 			receptionist = context.system.deadLetters
 			log.info(s"Receptionist ${ref.path} terminated")
@@ -99,6 +116,15 @@ class WorkMaster(nCores: Int, receptionistAddr: String) extends Actor with Actor
 	private def myStatus(asResponseTo: Option[Long] = None) = WorkMasterStatus(nCores, work.toSeq, asResponseTo)
 
 	private def calculateSlot(slot: StiltSlot): Unit = {
+		import context.dispatcher
+		val outcome = try runSlot(slot) catch case NonFatal(err) => Future.failed(err)
+		outcome
+			.recover{case err: Throwable => StiltFailure(slot, Seq(err.getMessage), None)}
+			.map(SlotDone(slot, _))
+			.pipeTo(self)
+	}
+
+	protected def runSlot(slot: StiltSlot): Future[StiltOutcome] = {
 
 		import scala.concurrent.ExecutionContext.Implicits.global
 
@@ -154,11 +180,7 @@ class WorkMaster(nCores: Int, receptionistAddr: String) extends Actor with Actor
 			log.debug(err.getStackTrace().mkString("", "\n", "\n"))
 		}
 
-		getResult(0).foreach{outcome =>
-			receptionist ! outcome
-			work -= slot
-			receptionist ! myStatus()
-		}
+		getResult(0)
 	}
 }
 
@@ -170,6 +192,12 @@ object WorkMaster{
 	def props(nCores: Int, receptionistAddress: String) = Props.create(classOf[WorkMaster], Int.box(nCores), receptionistAddress)
 
 	case object Stop
+
+	private case class SlotDone(slot: StiltSlot, outcome: StiltOutcome)
+	private case class ReceptionistFound(ref: ActorRef)
+	private case object ReceptionistNotFound
+	private case object FindReceptionist
+	private case object KeepAlive
 
 	def getFailureInfo(slot: StiltSlot, stiltBaseDir: Path, fallbackErrMsg: String): StiltFailure = {
 		val logsDir = stiltBaseDir.resolve("logs")
