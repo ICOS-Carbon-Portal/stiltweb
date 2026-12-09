@@ -7,6 +7,7 @@ import se.lu.nateko.cp.stiltweb.JobDir
 import se.lu.nateko.cp.stiltweb.MatomoClient
 import se.lu.nateko.cp.stiltweb.state.Archiver
 import se.lu.nateko.cp.stiltweb.state.State
+import se.lu.nateko.cp.stiltweb.state.WorkmasterState
 
 class WorkReceptionist(archiver: Archiver, matomoClient: MatomoClient) extends StreamPublisher[DashboardInfo] with ActorLogging {
 
@@ -106,9 +107,10 @@ class WorkReceptionist(archiver: Archiver, matomoClient: MatomoClient) extends S
 	def logBadnessChanges(): Unit = for (w, wstate) <- state.workersWithChangedBadness() do
 		val counts = s"lost slots: ${wstate.lostWorkCount}, requested slots: ${wstate.requestedWorkCount}"
 		if wstate.isBadWorker then
-			log.warning(s"Marked worker ${w.path.address} as bad, will not send it work any more ($counts)")
+			val pauseMinutes = WorkmasterState.BadWorkerPause.toMinutes
+			log.warning(s"Marked worker ${w.path.address} as bad, will not send it work for $pauseMinutes minutes ($counts)")
 		else
-			log.warning(s"Worker ${w.path.address} is no longer marked as bad ($counts)")
+			log.warning(s"Worker ${w.path.address} is no longer marked as bad, will send it work again")
 
 	def jobDir(job: Job) = new JobDir(job, archiver.getJobDir(job))
 
