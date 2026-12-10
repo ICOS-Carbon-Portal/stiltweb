@@ -93,4 +93,41 @@ class WorkmasterStateTest extends AnyFunSuite {
 		assert(ws.isBadWorker)
 		assert(ws.badnessChanged())
 	}
+
+	test("a burst of statuses before the worker answers a request does not count its work as lost"){
+		val clock = new TestClock
+		val running = (0 until nCores).map(slot)
+		val ws = new WorkmasterState(WorkMasterStatus(nCores, running), clock)
+
+		// 8 slots finish at once; for each, the worker sends the outcome and then a status
+		def finish(n: Int): Seq[StiltSlot] =
+			ws.onSlotDone(slot(n - 1))
+			ws.updateAndGetLostWork(WorkMasterStatus(nCores, running.drop(n)))
+
+		finish(1)
+		val newSlot = slot(100)
+		val id = ws.requestWork(Seq(newSlot))
+
+		// the other 7 were already on their way, so their statuses do not include the new slot yet
+		for n <- 2 to 8 do assert(finish(n).isEmpty, s"status $n")
+
+		val lost = ws.updateAndGetLostWork(WorkMasterStatus(nCores, running.drop(8) :+ newSlot, Some(id)))
+		assert(lost.isEmpty)
+		assert(ws.lostWorkCount === 0)
+	}
+
+	test("a request that is never answered expires after the timeout, and its work is lost"){
+		val clock = new TestClock
+		val ws = new WorkmasterState(WorkMasterStatus(nCores, Nil), clock)
+		val newSlot = slot(100)
+		ws.requestWork(Seq(newSlot))
+
+		clock.advance(WorkmasterState.RequestTimeout)
+		assert(ws.updateAndGetLostWork(WorkMasterStatus(nCores, Nil)).isEmpty, "not expired yet at exactly the timeout")
+
+		clock.advance(java.time.Duration.ofSeconds(1))
+		assert(ws.updateAndGetLostWork(WorkMasterStatus(nCores, Nil)) === Seq(newSlot))
+		assert(ws.lostWorkCount === 1)
+		assert(ws.freeCores === nCores)
+	}
 }

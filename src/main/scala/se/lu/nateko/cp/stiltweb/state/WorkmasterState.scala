@@ -28,7 +28,7 @@ class WorkmasterState(initStatus: WorkMasterStatus, clock: Clock = Clock.systemU
 	def requestWork(work: Seq[StiltSlot]): RequestId = {
 		forgetExpiredBadness()
 		val id = getRequestId
-		requests.update(id, new Request(work))
+		requests.update(id, new Request(work, clock.instant()))
 		totalRequestedWork += work.size
 		flagIfTooMuchWorkLost()
 		id
@@ -41,10 +41,9 @@ class WorkmasterState(initStatus: WorkMasterStatus, clock: Clock = Clock.systemU
 		val previouslyReportedWork = reportedActiveWork
 		reportedActiveWork = wms.work
 
-		requests.values.foreach{req => req.age += 1}
-
+		val expiryCutoff = clock.instant().minus(RequestTimeout)
 		val purgedRequests: Seq[RequestId] = wms.respondingToRequest.toSeq ++ requests.collect{
-			case (id, req) if req.age > RequestAgeLimit => id
+			case (id, req) if req.sentAt.isBefore(expiryCutoff) => id
 		}
 
 		val purgedWork: Seq[StiltSlot] = purgedRequests.map(requests.get).flatten.flatMap(_.work)
@@ -98,7 +97,8 @@ class WorkmasterState(initStatus: WorkMasterStatus, clock: Clock = Clock.systemU
 }
 
 object WorkmasterState{
-	val RequestAgeLimit = 5
+	/** A request the worker has not answered within this time is given up, and its work counted as lost */
+	val RequestTimeout = java.time.Duration.ofSeconds(30)
 	val BadWorkerPause = java.time.Duration.ofMinutes(10)
 	type RequestId = Long
 
@@ -109,7 +109,5 @@ object WorkmasterState{
 		reqId
 	}
 
-	private class Request(val work: Seq[StiltSlot]){
-		var age = 0
-	}
+	private class Request(val work: Seq[StiltSlot], val sentAt: Instant)
 }
