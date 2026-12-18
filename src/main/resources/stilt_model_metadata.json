@@ -14,7 +14,7 @@
       {
         "id": "Revision 721",
         "valid_period": {
-          "start": "2008-01-01",
+          "start": "2006-01-01",
           "end": "2024-02-13"
         }
       },
@@ -29,6 +29,13 @@
         "id": "Revision 751",
         "valid_period": {
           "start": "2024-10-28",
+          "end": "2026-12-09"
+        }
+      },
+      {
+        "id": "Revision 752",
+        "valid_period": {
+          "start": "2026-12-10",
           "end": null
         }
       }
@@ -62,13 +69,13 @@
         "id": "VPRM_V006",
         "uri": "https://doi.org/10.18160/VX78-HVA1",
         "valid_period": {
-          "start": "2008-01-01",
+          "start": "2006-01-01",
           "end": "2022-12-31"
         }
       },
       {
         "id": "VPRM_061",
-        "uri": "https://doi.org/10.18160/R5HS-YKW0",
+        "uri": "https://doi.org/10.18160/22DD-SCJ4",
         "valid_period": {
           "start": "2023-01-01",
           "end": null
@@ -91,7 +98,7 @@
         "id": "BP2023",
         "uri": "https://doi.org/10.18160/RFJD-QV8J",
         "valid_period": {
-          "start": "2008-01-01",
+          "start": "2006-01-01",
           "end": "2022-12-31"
         }
       },
@@ -108,6 +115,14 @@
         "uri": "https://doi.org/10.18160/3GP1-JZKA",
         "valid_period": {
           "start": "2024-01-01",
+          "end": "2024-12-31"
+        }
+      },
+      {
+        "id": "BP2026",
+        "uri": "https://doi.org/10.18160/4TTN-KKE5",
+        "valid_period": {
+          "start": "2025-01-01",
           "end": null
         }
       }
@@ -128,7 +143,7 @@
         "id": "s10oc_v2023",
         "uri": "https://doi.org/10.17871/CarboScope-s10oc_v2023",
         "valid_period": {
-          "start": "2008-01-01",
+          "start": "2006-01-01",
           "end": "2022-12-31"
         }
       },
@@ -145,6 +160,14 @@
         "uri": "https://doi.org/10.17871/CarboScope-s10oc_v2025",
         "valid_period": {
           "start": "2024-01-01",
+          "end": "2025-12-31"
+        }
+      },
+      {
+        "id": "r10nbetEXToc_v2026",
+        "uri": "https://doi.org/10.17871/CarboScope-r10nbetEXToc_v2026",
+        "valid_period": {
+          "start": "2025-01-01",
           "end": null
         }
       }
@@ -162,10 +185,18 @@
     "description" : "Anthropogenic CH4 emissions for Europe based on EDGARv4.3 (Janssens-Maenhout et al., 2019, https://doi.org/10.5194/essd-11-959-2019, fuel type and category specific emissions were provided by Greet Janssens-Maenhout, EU-JRC), the annually updated Energy Institute Statistical Review of World Energy (https://www.energyinst.org/statistical-review), temporal variations based on MACC-TNO (Denier van der Gon et al., 2011, https://atmosphere.copernicus.eu/sites/default/files/2019-07/MACC_TNO_del_1_3_v2.pdf), temporal extrapolation and disaggregation described in COFFEE (Steinbach et al. 2011, https://doi.org/10.5194/acp-11-6855-2011).",
     "versions": [
       {
+        "id": "BP2023",
+        "uri": "https://doi.org/10.18160/MYWZ-NJRY",
+        "valid_period": {
+          "start": "2006-01-01",
+          "end":  "2022-12-31"
+        }
+      },
+      {
         "id": "BP2024",
         "uri": "https://doi.org/10.18160/MYWZ-NJRY",
         "valid_period": {
-          "start": "2022-01-01",
+          "start": "2023-01-01",
           "end":  "2023-12-31"
         }
       },
@@ -174,6 +205,14 @@
         "uri": "https://doi.org/10.18160/BGF0-ZA95",
         "valid_period": {
           "start": "2024-01-01",
+          "end": "2024-12-31"
+        }
+      },
+      {
+        "id": "BP2026",
+        "uri": "https://doi.org/10.18160/F1V5-NHDG",
+        "valid_period": {
+          "start": "2025-01-01",
           "end": null
         }
       }
@@ -189,7 +228,29 @@
   "natural ch4 land fluxes": {
     "name": "JSBACH-HIMMELI",
     "description": "Methane fluxes were calculated separately for several components: (1) Emissions from inundated soils were calculated following the procedure by Spahni et al. (2011, https://doi.org/10.5194/bg-8-1643-2011) using soil respiration data produced by JSBACH land ecosystem model; (2) Emissions from peatlands were simulated  with a HIMMELI methane production and transport model that is implemented to JSBACH land ecosystem model; (3) Exchange fluxes from mineral soils, emission from wet mineral soils and uptake separately, were calculated following the procedure by Spahni et al. (2011, https://doi.org/10.5194/bg-8-1643-2011) based on soil moisture, soil temperature and soil respiration data produced by JSBACH land ecosystem model. Land vegetation cover as well as soil properties were based on CLC2012 100m resolution land cover data. Inundated land area according to Zhang et al. (2021, https://doi.org/10.5194/essd-13-2001-2021) exceeding peatland area (pristine bogs and mires from CLC) was substracted from the total land area and the remaining land was considered as mineral soil. Climate forcing for JSBACH was CRUERA. An updated version is used in STILT runs starting 2023. Note that fluxes used in STILT are not consistent over the full time period due to several the updates in JSBACH-HIMMELI.",
-    "uri": "https://doi.org/10.5281/zenodo.14019168",
+    "versions": [
+      { 
+        "uri": "https://doi.org/10.5281/zenodo.14019168",
+        "valid_period": {
+          "start": "2006-01-01",
+          "end": "2020-12-31"
+        }
+      },
+      { 
+        "uri": "https://doi.org/10.5281/zenodo.15692331",
+        "valid_period": {
+          "start": "2022-01-01",
+          "end": "2023-12-31"
+        }
+      },
+      { 
+        "uri": null,
+        "valid_period": {
+          "start": "2024-01-01",
+          "end": "2025-12-31"
+        }
+      }
+    ],
     "spatial": {
       "geolocation": "Europe",
       "resolution": "0.1° longitude x 0.1° latitude"
@@ -201,7 +262,24 @@
   "fire ch4 emissions": {
     "name": "GFAS",
     "description": "CAMS global biomass burning emissions based on fire radiative power GFAS v1.2. The CAMS Global Fire Assimilation System (GFAS) utilises satellite observations of fire radiative power (FRP) to provide near-real-time information on the location, relative intensity and estimated emissions from biomass burning and vegetation fires. Emissions are estimated by (i) conversion of FRP observations to the dry matter (DM) consumed by the fire, and (ii) application of emission factors to DM for different biomes, based on field and laboratory studies in the scientific literature, to estimate the emissions.",
-    "uri": "https://doi.org/10.24381/a05253c7",
+    "versions": [
+      {
+        "id": "v1.2",
+        "uri": "https://doi.org/10.24381/a05253c7",
+        "valid_period": {
+          "start": "2006-01-01",
+          "end": "2025-11-30"
+        }
+      },
+      {
+        "id": "v1.4.2",
+        "uri": "https://doi.org/10.24381/a05253c7",
+        "valid_period": {
+          "start": "2025-12-01",
+          "end": null
+        }
+      }
+    ],
     "spatial": {
       "geolocation": "Global",
       "resolution": "0.1° longitude x 0.1° latitude"
@@ -267,6 +345,14 @@
         "uri": "https://doi.org/10.24381/ed2851d2",
         "valid_period": {
           "start": "2024-01-01",
+          "end": "2024-12-31"
+        }
+      },
+      {
+        "id": "v25r1",
+        "uri": "https://doi.org/10.24381/ed2851d2",
+        "valid_period": {
+          "start": "2025-01-01",
           "end": null
         }
       }
